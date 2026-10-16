@@ -2,14 +2,14 @@
 
 session_start();
 
-$token = $_POST["logout_token"] ?? "";
+if ($_SERVER["REQUEST_METHOD"] !== "POST") {
+    http_response_code(403);
+    exit("Недействительный запрос на выход.");
+}
 
-if (
-    $_SERVER["REQUEST_METHOD"] !== "POST"
-    || !is_string($token)
-    || !isset($_SESSION["logout_token"])
-    || !hash_equals($_SESSION["logout_token"], $token)
-) {
+$token = (string) ($_POST["logout_token"] ?? "");
+
+if (!isset($_SESSION["logout_token"]) || !hash_equals($_SESSION["logout_token"], $token)) {
     http_response_code(403);
     exit("Недействительный запрос на выход.");
 }
@@ -33,6 +33,5 @@ if (ini_get("session.use_cookies")) {
 }
 
 session_destroy();
-
 header("Location: index.php");
 exit;

@@ -3,49 +3,43 @@
 require_once __DIR__ . "/auth.php";
 redirect_authenticated_user();
 
-if (!isset($_SESSION["registration_token"])) {
-    $_SESSION["registration_token"] = bin2hex(random_bytes(32));
-}
-
 $username = "";
 $email = "";
 $errors = [];
 $success = false;
 
-if ($_SERVER["REQUEST_METHOD"] === "POST") {
-    $usernameInput = $_POST["username"] ?? "";
-    $emailInput = $_POST["email"] ?? "";
-    $username = is_string($usernameInput) ? trim($usernameInput) : "";
-    $email = is_string($emailInput) ? trim($emailInput) : "";
-    $password = $_POST["password"] ?? "";
-    $passwordConfirmation = $_POST["password_confirmation"] ?? "";
-    $token = $_POST["registration_token"] ?? "";
+$token = csrf_token("registration_token");
 
-    if (!is_string($username) || !preg_match('/\A.{1,50}\z/u', $username)) {
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
+    $username = isset($_POST["username"]) ? trim((string) $_POST["username"]) : "";
+    $email = isset($_POST["email"]) ? trim((string) $_POST["email"]) : "";
+    $password = (string) ($_POST["password"] ?? "");
+    $passwordConfirmation = (string) ($_POST["password_confirmation"] ?? "");
+    $tokenInput = (string) ($_POST["registration_token"] ?? "");
+
+    if ($username === "" || preg_match('/\A.{1,50}\z/u', $username) !== 1) {
         $errors[] = "Имя пользователя должно содержать от 1 до 50 символов.";
     }
 
-    if (!is_string($email) || !preg_match('/\A.{1,100}\z/u', $email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100) {
         $errors[] = "Введите корректный email длиной не более 100 символов.";
     }
 
-    if (!is_string($password) || preg_match('/\A.{8,}\z/us', $password) !== 1) {
+    if (strlen($password) < 8) {
         $errors[] = "Пароль должен содержать не менее 8 символов.";
     }
 
-    if (!is_string($passwordConfirmation) || $password !== $passwordConfirmation) {
+    if ($password !== $passwordConfirmation) {
         $errors[] = "Пароли не совпадают.";
     }
 
-    if (!is_string($token) || !hash_equals($_SESSION["registration_token"], $token)) {
+    if (!hash_equals($_SESSION["registration_token"], $tokenInput)) {
         $errors[] = "Форма устарела. Обновите страницу и попробуйте снова.";
     }
 
-    if (!$errors) {
+    if ($errors === []) {
         $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-        $statement = $conn->prepare(
-            "INSERT INTO users (username, email, password) VALUES (?, ?, ?)"
-        );
+        $statement = $conn->prepare("INSERT INTO users (username, email, password) VALUES (?, ?, ?)");
         $statement->bind_param("sss", $username, $email, $passwordHash);
 
         try {
@@ -66,11 +60,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 }
 
-function escape(string $value): string
-{
-    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8");
+if (!isset($_SESSION["registration_token"])) {
+    $_SESSION["registration_token"] = bin2hex(random_bytes(32));
 }
-
 ?>
 
 <!DOCTYPE html>
@@ -79,89 +71,57 @@ function escape(string $value): string
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Регистрация — SplitBill</title>
+    <link rel="stylesheet" href="assets/css/variables.css">
+    <link rel="stylesheet" href="assets/css/base.css">
+    <link rel="stylesheet" href="assets/css/layout.css">
+    <link rel="stylesheet" href="assets/css/components.css">
+    <link rel="stylesheet" href="assets/css/pages.css">
+    <link rel="stylesheet" href="assets/css/responsive.css">
 </head>
 <body>
-    <main>
-        <h1>Регистрация</h1>
+<main class="auth-layout">
+    <section class="auth-card">
+        <a class="brand auth-brand" href="index.php"><span class="brand-mark" aria-hidden="true">S</span><span>SplitBill</span></a>
+        <h1>Создайте аккаунт</h1>
+        <p class="auth-subtitle">Начните делить расходы прозрачно и удобно.</p>
 
-        <?php if ($success): ?>
-            <p role="status">Регистрация прошла успешно. Теперь войдите в аккаунт.</p>
-            <p><a href="login.php">Войти</a></p>
-        <?php else: ?>
-
-        <?php if ($errors): ?>
-            <div role="alert">
+    <?php if ($success): ?>
+        <div class="notice notice-success" role="status">Регистрация прошла успешно. Теперь войдите в аккаунт.</div>
+        <p><a href="login.php">Войти</a></p>
+    <?php else: ?>
+        <?php if ($errors !== []): ?>
+            <div class="alert" role="alert">
                 <ul>
                     <?php foreach ($errors as $error): ?>
-                        <li><?= escape($error) ?></li>
+                        <li><?= e($error) ?></li>
                     <?php endforeach; ?>
                 </ul>
             </div>
         <?php endif; ?>
 
-        <form method="post" action="register.php">
-            <input
-                type="hidden"
-                name="registration_token"
-                value="<?= escape($_SESSION["registration_token"]) ?>"
-            >
+        <form method="post" action="register.php" novalidate>
+            <input type="hidden" name="registration_token" value="<?= e($_SESSION["registration_token"]) ?>">
 
-            <p>
-                <label for="username">Имя пользователя</label><br>
-                <input
-                    type="text"
-                    id="username"
-                    name="username"
-                    maxlength="50"
-                    autocomplete="username"
-                    value="<?= escape($username) ?>"
-                    required
-                >
-            </p>
+            <label for="username">Имя пользователя</label>
+            <input type="text" id="username" name="username" maxlength="50" required value="<?= e($username) ?>">
 
-            <p>
-                <label for="email">Email</label><br>
-                <input
-                    type="email"
-                    id="email"
-                    name="email"
-                    maxlength="100"
-                    autocomplete="email"
-                    value="<?= escape($email) ?>"
-                    required
-                >
-            </p>
+            <label for="email">Email</label>
+            <input type="email" id="email" name="email" maxlength="100" required value="<?= e($email) ?>">
 
-            <p>
-                <label for="password">Пароль</label><br>
-                <input
-                    type="password"
-                    id="password"
-                    name="password"
-                    minlength="8"
-                    autocomplete="new-password"
-                    required
-                >
-            </p>
+            <label for="password">Пароль</label>
+            <div class="password-field"><input type="password" id="password" name="password" minlength="8" autocomplete="new-password" required><button class="password-toggle" type="button" data-password-toggle aria-controls="password" aria-pressed="false">Показать</button></div>
 
-            <p>
-                <label for="password_confirmation">Повторите пароль</label><br>
-                <input
-                    type="password"
-                    id="password_confirmation"
-                    name="password_confirmation"
-                    minlength="8"
-                    autocomplete="new-password"
-                    required
-                >
-            </p>
+            <label for="password_confirmation">Повторите пароль</label>
+            <div class="password-field"><input type="password" id="password_confirmation" name="password_confirmation" minlength="8" autocomplete="new-password" required><button class="password-toggle" type="button" data-password-toggle aria-controls="password_confirmation" aria-pressed="false">Показать</button></div>
 
             <button type="submit">Зарегистрироваться</button>
         </form>
-        <?php endif; ?>
+    <?php endif; ?>
 
-        <p><a href="login.php">Уже зарегистрированы? Войти</a></p>
-        <p><a href="index.php">На главную</a></p>
-    </main>
+    <p class="auth-footer">Уже зарегистрированы? <a href="login.php">Войти</a></p>
+    <p class="auth-footer"><a href="index.php">На главную</a></p>
+    </section>
+</main>
+<script src="assets/js/app.js" defer></script>
 </body>
 </html>

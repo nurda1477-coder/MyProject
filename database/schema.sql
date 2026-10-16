@@ -1,6 +1,19 @@
+CREATE TABLE IF NOT EXISTS `users` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `username` VARCHAR(50) NOT NULL,
+    `email` VARCHAR(100) NOT NULL,
+    `password` VARCHAR(255) NOT NULL,
+    `full_name` VARCHAR(100) DEFAULT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_users_username` (`username`),
+    UNIQUE KEY `uq_users_email` (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `bill_groups` (
     `id` INT NOT NULL AUTO_INCREMENT,
     `name` VARCHAR(100) NOT NULL,
+    `description` TEXT DEFAULT NULL,
     `created_by` INT NOT NULL,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
@@ -14,7 +27,7 @@ CREATE TABLE IF NOT EXISTS `bill_groups` (
 CREATE TABLE IF NOT EXISTS `group_members` (
     `group_id` INT NOT NULL,
     `user_id` INT NOT NULL,
-    `role` ENUM('owner', 'member') NOT NULL DEFAULT 'member',
+    `role` ENUM('owner', 'admin', 'member') NOT NULL DEFAULT 'member',
     `joined_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`group_id`, `user_id`),
     KEY `idx_group_members_user_id` (`user_id`),
@@ -31,17 +44,17 @@ CREATE TABLE IF NOT EXISTS `group_members` (
 CREATE TABLE IF NOT EXISTS `expenses` (
     `id` INT NOT NULL AUTO_INCREMENT,
     `group_id` INT NOT NULL,
+    `title` VARCHAR(100) NOT NULL,
+    `description` TEXT DEFAULT NULL,
     `paid_by_user_id` INT NOT NULL,
     `created_by_user_id` INT NOT NULL,
-    `description` VARCHAR(255) NOT NULL,
-    `amount` DECIMAL(12, 2) NOT NULL,
+    `amount_cents` BIGINT NOT NULL,
     `currency` CHAR(3) NOT NULL DEFAULT 'RUB',
-    `split_mode` ENUM('equal', 'custom') NOT NULL DEFAULT 'equal',
+    `split_method` ENUM('equal', 'exact', 'percent') NOT NULL DEFAULT 'equal',
     `spent_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uq_expenses_id_group_id` (`id`, `group_id`),
     KEY `idx_expenses_group_spent_at` (`group_id`, `spent_at`),
     KEY `idx_expenses_paid_by` (`paid_by_user_id`),
     KEY `idx_expenses_created_by` (`created_by_user_id`),
@@ -65,16 +78,44 @@ CREATE TABLE IF NOT EXISTS `expense_splits` (
     `expense_id` INT NOT NULL,
     `group_id` INT NOT NULL,
     `user_id` INT NOT NULL,
-    `share_amount` DECIMAL(12, 2) NOT NULL,
+    `share_cents` BIGINT NOT NULL,
+    `percent_value` DECIMAL(5,2) DEFAULT NULL,
     PRIMARY KEY (`expense_id`, `user_id`),
     KEY `idx_expense_splits_group_user` (`group_id`, `user_id`),
     CONSTRAINT `fk_expense_splits_expense`
-        FOREIGN KEY (`expense_id`, `group_id`)
-        REFERENCES `expenses` (`id`, `group_id`)
+        FOREIGN KEY (`expense_id`) REFERENCES `expenses` (`id`)
         ON UPDATE CASCADE
         ON DELETE CASCADE,
     CONSTRAINT `fk_expense_splits_member`
         FOREIGN KEY (`group_id`, `user_id`)
+        REFERENCES `group_members` (`group_id`, `user_id`)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `payments` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `group_id` INT NOT NULL,
+    `payer_id` INT NOT NULL,
+    `receiver_id` INT NOT NULL,
+    `amount_cents` BIGINT NOT NULL,
+    `note` VARCHAR(255) DEFAULT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_payments_group` (`group_id`),
+    KEY `idx_payments_payer` (`payer_id`),
+    KEY `idx_payments_receiver` (`receiver_id`),
+    CONSTRAINT `fk_payments_group`
+        FOREIGN KEY (`group_id`) REFERENCES `bill_groups` (`id`)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT,
+    CONSTRAINT `fk_payments_payer`
+        FOREIGN KEY (`group_id`, `payer_id`)
+        REFERENCES `group_members` (`group_id`, `user_id`)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT,
+    CONSTRAINT `fk_payments_receiver`
+        FOREIGN KEY (`group_id`, `receiver_id`)
         REFERENCES `group_members` (`group_id`, `user_id`)
         ON UPDATE CASCADE
         ON DELETE RESTRICT
