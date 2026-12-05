@@ -1,6 +1,6 @@
-# SplitBill
+# Splitpay
 
-SplitBill is a PHP + MySQL expense-sharing application for managing groups, shared expenses, balances, and settlements.
+Splitpay is a PHP + MySQL expense-sharing application for managing groups, shared expenses, balances, and settlements.
 
 ## Project structure
 
